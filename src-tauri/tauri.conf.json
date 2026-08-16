@@ -1,6 +1,6 @@
 {
     "productName":  "RealtimeTranslator",
-    "version":  "1.0.0",
+    "version":  "3.0.2",
     "identifier":  "com.realtime-translator.app",
     "build":  {
                   "frontendDist":  "../dist",
@@ -51,11 +51,7 @@
                                 "icons/icon.icns",
                                 "icons/icon.ico"
                             ],
-                   "resources":  {
-                                     "F:/python/simultaneous_interpretation/realtime_translator/bundle/windows-x64/deps/":  "deps",
-                                     "F:/python/simultaneous_interpretation/realtime_translator/bundle/windows-x64/python/":  "python",
-                                     "F:/python/simultaneous_interpretation/realtime_translator/bundle/windows-x64/backend/":  "backend"
-                                 }
+                   "resources":  {}
                },
     "plugins":  {
 

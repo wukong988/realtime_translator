@@ -462,14 +462,14 @@ class DualChannelTranslator:
         sys_log.info("连接火山引擎...")
 
         if self.translator_zh_to_en:
-            await self.translator_zh_to_en.connect()
-            await self.translator_zh_to_en.start_session()
-            ch1_log.info("火山引擎已连接")
+            await self._connect_and_start_session(
+                self.translator_zh_to_en, ch1_log, "CH1 中文→英文"
+            )
 
         if self.translator_en_to_zh:
-            await self.translator_en_to_zh.connect()
-            await self.translator_en_to_zh.start_session()
-            ch2_log.info("火山引擎已连接")
+            await self._connect_and_start_session(
+                self.translator_en_to_zh, ch2_log, "CH2 英文→中文"
+            )
 
         # 5. 打印启动信息
         sys_log.info("=" * 60)
@@ -485,6 +485,36 @@ class DualChannelTranslator:
 
         # 6. 启动主循环
         await self._main_loop()
+
+    async def _connect_and_start_session(self, translator, channel_log, channel_name: str):
+        """建立连接并启动会话，确保启动失败在桌面日志中可见。"""
+        resource_id = self.config.get('volcengine', {}).get('resource_id', '未配置')
+        stage = "WebSocket 连接"
+        channel_log.info(
+            "%s：正在建立 %s（Resource ID: %s）...",
+            channel_name,
+            stage,
+            resource_id,
+        )
+
+        try:
+            await asyncio.wait_for(translator.connect(), timeout=15)
+            channel_log.info("%s：WebSocket 握手成功", channel_name)
+
+            stage = "翻译会话启动"
+            channel_log.info("%s：正在启动翻译会话...", channel_name)
+            await asyncio.wait_for(translator.start_session(), timeout=15)
+            channel_log.info("%s：火山引擎已连接并可用", channel_name)
+        except asyncio.TimeoutError as exc:
+            message = f"{channel_name}{stage}超时（15 秒）"
+            channel_log.error(
+                "%s。请检查网络/代理、服务状态，以及 Resource ID 是否具有该服务权限。",
+                message,
+            )
+            raise RuntimeError(message) from exc
+        except Exception as exc:
+            channel_log.error("%s%s失败: %s", channel_name, stage, exc)
+            raise
 
     async def _main_loop(self):
         """

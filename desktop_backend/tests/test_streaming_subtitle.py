@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 import logging
 import sys
@@ -138,3 +139,42 @@ def test_ch2_timeout_fallback_flushes_open_sentence():
         "is_final": True,
     }
     assert translator.ch2_sentence_active is False
+
+
+def test_startup_session_failure_is_reported_to_channel_log():
+    class FailingTranslator:
+        async def connect(self):
+            return None
+
+        async def start_session(self):
+            raise RuntimeError("resource_id 无权启动会话")
+
+    class RecordingChannelLog:
+        def __init__(self):
+            self.entries = []
+
+        def info(self, message, *args):
+            self.entries.append(("info", message % args if args else message))
+
+        def error(self, message, *args):
+            self.entries.append(("error", message % args if args else message))
+
+    translator = main.DualChannelTranslator.__new__(main.DualChannelTranslator)
+    translator.config = {"volcengine": {"resource_id": "test-resource"}}
+    channel_log = RecordingChannelLog()
+
+    try:
+        asyncio.run(
+            translator._connect_and_start_session(
+                FailingTranslator(), channel_log, "CH1 中文→英文"
+            )
+        )
+    except RuntimeError as exc:
+        assert str(exc) == "resource_id 无权启动会话"
+    else:
+        raise AssertionError("预期会话启动失败")
+
+    assert channel_log.entries[-1] == (
+        "error",
+        "CH1 中文→英文翻译会话启动失败: resource_id 无权启动会话",
+    )

@@ -1,6 +1,6 @@
 {
   "name": "realtime-translator",
-  "version": "1.0.0",
+  "version": "3.0.2",
   "description": "实时同传桌面应用",
   "type": "module",
   "scripts": {

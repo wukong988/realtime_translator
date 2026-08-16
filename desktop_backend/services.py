@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import logging
 import os
 import sys
 import copy
@@ -12,6 +13,7 @@ import platform
 import shutil
 import yaml
 from typing import Any
+from core.websocket_compat import websocket_headers_kwargs
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -281,7 +283,7 @@ class HealthService:
             }
             async with websockets.connect(
                 ws_url,
-                additional_headers=headers,
+                **websocket_headers_kwargs(headers, websockets.connect),
                 close_timeout=5,
             ) as ws:
                 await ws.close()
@@ -378,10 +380,19 @@ class RuntimeService:
         except asyncio.CancelledError:
             pass
         except Exception as e:
+            logging.getLogger("realtime_translator").error(
+                "翻译引擎启动/运行失败: %s", e
+            )
             self._ch1_state = "error"
             self._ch2_state = "error"
             self._notify_state_change()
-            raise
+            if self._translator:
+                try:
+                    await self._translator.stop()
+                except Exception as cleanup_error:
+                    logging.getLogger("realtime_translator").warning(
+                        "启动失败后的资源清理异常: %s", cleanup_error
+                    )
         finally:
             self._running = False
             self._ch1_state = "idle"

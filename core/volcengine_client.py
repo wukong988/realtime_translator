@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional, Callable
 import websockets
 from websockets import Headers
+from core.websocket_compat import websocket_headers_kwargs
 
 
 
@@ -262,7 +263,7 @@ class VolcengineTranslator:
 
             self.conn = await websockets.connect(
                 self.config.ws_url,
-                additional_headers=headers,  # websockets 14+ (旧版用 extra_headers)
+                **websocket_headers_kwargs(headers, websockets.connect),
                 max_size=1000000000,
                 ping_interval=None
             )

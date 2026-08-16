@@ -89,12 +89,18 @@ if (Test-Path $DEPS_DIR) {
 }
 New-Item -ItemType Directory -Path $DEPS_DIR -Force | Out-Null
 
-# 使用系统 pip 安装到 bundle deps 目录（embedded Python 没有 pip）
-Write-Host "  安装项目依赖到 bundle ..."
+# 使用系统 pip 安装到 bundle deps 目录（embedded Python 没有 pip）。
+# 构建机上的 pip 版本不一定是 3.12，因此显式约束下载目标，避免把 cp313 等
+# 不兼容的二进制扩展装进 Python 3.12 embedded runtime。
+Write-Host "  安装 Windows x64 / CPython 3.12 依赖到 bundle ..."
 pip install `
-    numpy sounddevice websockets protobuf PyYAML `
+    numpy==2.3.4 sounddevice==0.5.3 websockets==13.1 protobuf==6.33.0 PyYAML==6.0.3 `
     --target="$DEPS_DIR" `
     --only-binary=:all: `
+    --platform win_amd64 `
+    --implementation cp `
+    --python-version 3.12 `
+    --abi cp312 `
     --no-cache-dir `
     --quiet
 
@@ -249,29 +255,28 @@ $tauriConfBackup = "src-tauri\tauri.conf.json.bak"
 $bundleAbsPath = (Resolve-Path $BUNDLE_DIR).Path -replace '\\', '/'
 
 Write-Host "  备份 tauri.conf.json ..."
-Copy-Item $tauriConfPath $tauriConfBackup -Force
-
-$tauriConf = Get-Content $tauriConfPath -Raw | ConvertFrom-Json
-
-# 注入 resources — 使用 map 格式 + 绝对路径
-# 格式: {"源路径/": "目标目录"} — Tauri 将源目录下的所有文件复制到安装目录的目标路径下
-$resources = @{
-    "$bundleAbsPath/python/" = "python"
-    "$bundleAbsPath/backend/" = "backend"
-    "$bundleAbsPath/deps/" = "deps"
-}
-$tauriConf.bundle | Add-Member -MemberType NoteProperty -Name "resources" -Value $resources -Force
-
-$jsonText = $tauriConf | ConvertTo-Json -Depth 10
-# 使用 WriteAllText 避免 PowerShell 5.x 的 UTF8 BOM（Rust serde 不兼容 BOM）
-[System.IO.File]::WriteAllText((Resolve-Path $tauriConfPath).Path, $jsonText, [System.Text.UTF8Encoding]::new($false))
-Write-Host "  已注入 resources (map 格式, 绝对路径)"
-Write-Host "  python/ -> python, backend/ -> backend, deps/ -> deps"
-
-# ── 5b. 运行 tauri build ──
-$env:CARGO_HTTP_CHECK_REVOKE = "false"
-
 try {
+    Copy-Item $tauriConfPath $tauriConfBackup -Force
+
+    $tauriConf = Get-Content $tauriConfPath -Raw | ConvertFrom-Json
+
+    # 注入 resources — 使用 map 格式 + 绝对路径
+    # 格式: {"源路径/": "目标目录"} — Tauri 将源目录下的所有文件复制到安装目录的目标路径下
+    $resources = @{
+        "$bundleAbsPath/python/" = "python"
+        "$bundleAbsPath/backend/" = "backend"
+        "$bundleAbsPath/deps/" = "deps"
+    }
+    $tauriConf.bundle | Add-Member -MemberType NoteProperty -Name "resources" -Value $resources -Force
+
+    $jsonText = $tauriConf | ConvertTo-Json -Depth 10
+    # 使用 WriteAllText 避免 PowerShell 5.x 的 UTF8 BOM（Rust serde 不兼容 BOM）
+    [System.IO.File]::WriteAllText((Resolve-Path $tauriConfPath).Path, $jsonText, [System.Text.UTF8Encoding]::new($false))
+    Write-Host "  已注入 resources (map 格式, 绝对路径)"
+    Write-Host "  python/ -> python, backend/ -> backend, deps/ -> deps"
+
+    # ── 5b. 运行 tauri build ──
+    $env:CARGO_HTTP_CHECK_REVOKE = "false"
     pnpm tauri build
     $buildResult = $LASTEXITCODE
 } finally {
@@ -302,4 +307,3 @@ if ($buildResult -eq 0) {
     Write-Host "=== 构建失败 ===" -ForegroundColor Red
     exit 1
 }
-
